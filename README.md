@@ -22,3 +22,11 @@ The [Worker URL](https://tsoria-com.tsoria.workers.dev/) also serves the site in
 The [seat finder](https://tsoria-com.tsoria.workers.dev/fandango/) lists movie and theater schedules and checks reserved seating. Each lookup uses one allowlisted upstream operation. The browser paces requests, reuses results for 90 seconds and ranks seats locally. Watch mode runs while the tab is open and the device stays awake. Browser power saving can delay notifications.
 
 Checkout links open Fandango in the same browser profile. The site does not read Fandango credentials, reserve seats or complete purchases. Live access requires authorization from the data provider. The automated tests use synthetic data.
+
+### Using SeatScout
+
+- Share copies a link containing the current movie, theater selection, dates, showtimes, filters, sort order and any open seat group. Links open with live availability. An expired range advances to today. Links preserve notification preferences without subscribing another browser.
+- The date grid supports a single date and an inclusive range. Start times follow the theater’s clock. Past shows disappear automatically.
+- Theater search combines batches of 50 nearby listings with Fandango name search. Select a movie from the poster list to jump to its section.
+- While watching, the optional adaptive schedule checks shows starting in the next hour every minute. The regular interval still covers other shows. Gold outlines mark newly open seats for two minutes. Blue wheelchair spaces and purple special seats are excluded from ordinary matches.
+- Each card shows when its own preview was checked. Buy tickets refreshes a preview older than eight seconds on hover, focus or click. On click it waits up to 1.8 seconds for the check, then opens Fandango if the seats are still available or the recheck is inconclusive. If the preview reports the group has disappeared, it shows the updated map. Inventory can change during checkout.

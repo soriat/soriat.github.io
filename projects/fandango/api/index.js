@@ -9,7 +9,7 @@ const validDate = d=>/^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d
 // Only these six read operations are available. Never forward caller headers or cookies.
 async function load(path,html=false){
   const r=await fetch(host+(html?'':'/napi/')+path,{
-    signal:AbortSignal.timeout(html?6000:16000),redirect:'manual',
+    signal:AbortSignal.timeout(html?6000:16000),redirect:'manual',cache:'no-store',
     headers:html?{}:{'X-Requested-With':'XMLHttpRequest',Referer:host+'/'}
   });
   if([401,403,429].includes(r.status))throw new Notice('Fandango declined the request. Checks are paused for at least five minutes.');
@@ -51,14 +51,16 @@ export async function handle(request){
       case '/fandango/api/runtime':
         if(!/^\/[a-zA-Z0-9_-]+-\d+\/movie-overview$/.test(path))break;
         return reply({minutes:movieDuration(await load(path,true))});
+      case '/fandango/api/theaters':
       case '/fandango/api/movies': {
         if(!q.trim()||q.length>100)break;
         const result=await load('home/autocompleteSearch?search='+encodeURIComponent(q.trim()));
+        if(url.pathname.endsWith('/theaters'))return reply((result.data?.theaters||[]).map(t=>({id:t.id.toLowerCase(),name:clean(t.name),city:t.city,state:t.state,zip:t.zip,address:clean(t.address1)})));
         return reply((result.data?.movies||[]).map(m=>({movie:String(m.id),title:clean(m.title),poster:m.poster,starring:m.starring,path:m.url})));
       }
       case '/fandango/api/nearby': {
         if(!byZip||!/^[1-9]\d?$/.test(page))break;
-        const data=await load('theaterswithshowtimes?postalCode='+zip+'&zip='+zip+'&zipCode='+zip+'&date='+date+'&isdesktop=true&page='+page);
+        const data=await load('theaterswithshowtimes?postalCode='+zip+'&zip='+zip+'&zipCode='+zip+'&date='+date+'&isdesktop=true&page='+page+'&offset='+(Number(page)-1)*10);
         return reply({venues:(data.theaters||[]).map(t=>({id:t.id.toLowerCase(),name:clean(t.name),city:t.city,distance:Math.round(t.distance*10)/10})),more:!!data.pagination?.buttons?.moreBtn?.show});
       }
       default:return reply({error:'Unknown lookup'},404);

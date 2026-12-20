@@ -63,6 +63,17 @@ async function catalog(p,send,signal,fresh){
     try{
       const data=await schedule(path,()=>lookup(endpoint,params,signal),signal,fresh,150);
       if(data.theater)theater=data.theater;
+      // A theater found by name can fall outside the ZIP-based movie listing.
+      if(!byTheater)for(const id of p.venues){
+        if(data.venues.some(v=>v.id===id))continue;
+        try{
+          const params={theater:id,date};
+          const remote=await schedule('theater?'+new URLSearchParams(params),()=>lookup('theater',params,signal),signal,fresh,180);
+          const matching=remote.list.filter(s=>s.movie===p.movie);
+          locations.set(id,{...remote.theater,n:matching.length+(locations.get(id)?.n||0)});
+          for(const s of matching)if(s.start>Date.now())all.set(s.id,s);
+        }catch(e){if(signal.aborted||Date.now()<cooldown)throw e;skipped.push(date)}
+      }
       for(const m of data.movies??[]){
         const old=films.get(m.movie);
         films.set(m.movie,{...m,runtime:m.runtime||old?.runtime||0,n:m.n+(old?.n||0)});
@@ -75,8 +86,8 @@ async function catalog(p,send,signal,fresh){
       skipped.push(date);
     }
   }
-  if(skipped.length===dates.length)throw new Notice('Fandango did not return this schedule. Try a different date.');
-  const venues=[...locations.values()].sort((a,b)=>a.distance-b.distance);
+  if(!locations.size&&!films.size&&skipped.length>=dates.length)throw new Notice('Fandango did not return this schedule. Try a different date.');
+  const venues=[...locations.values()].sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity));
   if(!byTheater&&!p.venues.length&&venues.length)p.venues=[venues[0].id];
   const local=[...all.values()].filter(s=>byTheater||p.venues.includes(s.venue));
   const formats=unique(local.flatMap(s=>s.tags)).sort();
@@ -95,21 +106,26 @@ async function catalog(p,send,signal,fresh){
 }
 
 export async function scan(p,send,signal,wait=pause){
-  let fresh=!!p.fresh;
+  let fresh=!!p.fresh,fullAt=0,shows=[];
   while(!signal.aborted){
-    send({type:'start'});
+    const partial=fullAt>Date.now()&&p.adaptive;
+    send({type:'start',partial});
+    let failed=false;
     try{
-      const shows=await catalog(p,send,signal,fresh);
+      if(!partial)shows=await catalog(p,send,signal,fresh);
+      const selected=shows.filter(s=>!s.problem&&s.start>Date.now()&&(!partial||soon(s)));
+      send({type:'batch',total:selected.length,partial});
       const counts=new Map();
-      const todo=shows.filter(s=>!s.problem).map(s=>{
+      const todo=selected.map(s=>{
         const k=s.movie+s.date+s.venue+s.format, i=counts.get(k)||0;
         counts.set(k,i+1);return {s,i};
-      }).sort((a,b)=>a.i-b.i);
+      }).sort((a,b)=>Number(soon(b.s))-Number(soon(a.s))||a.i-b.i);
       let failures=0;
       for(const {s} of todo){
         if(signal.aborted)return;
         try{
-          const map=await schedule(s.id,()=>lookup('seat',{id:s.id,venue:s.venue},signal),signal,fresh);
+          if(s.start<=Date.now())continue;
+          const map=await getMap(s,signal,fresh);
           failures=0;
           send({type:'map',id:s.id,map});
         }catch(e){
@@ -121,9 +137,12 @@ export async function scan(p,send,signal,wait=pause){
       }
     }catch(e){
       if(signal.aborted)return;
+      failed=true;
       send({type:'error',message:e instanceof Notice?e.message:'Could not reach Fandango. Check your connection and refresh.'});
     }
-    const next=p.watch?Math.max(cooldown,Date.now()+p.watch*60000):0;
+    const now=Date.now();
+    if(!partial||failed)fullAt=now+p.watch*60000;
+    const next=p.watch?Math.max(cooldown,nextCheck(shows,now,fullAt,p.adaptive&&!failed)):0;
     send({type:'end',next});
     if(!next)return;
     fresh=true;
@@ -134,6 +153,17 @@ export async function scan(p,send,signal,wait=pause){
   }
 }
 
+const soon=s=>s.start>Date.now()&&s.start-Date.now()<=3600000;
+export function nextCheck(shows,now,full,adaptive){
+  if(!adaptive)return full;
+  return shows.reduce((due,s)=>{
+    if(s.problem||s.start<=now)return due;
+    return Math.min(due,Math.max(now+60000,s.start-3600000));
+  },full);
+}
+export function getMap(s,signal,fresh=true){
+  return schedule(s.id,()=>lookup('seat',{id:s.id,venue:s.venue},signal),signal,fresh);
+}
 function pause(ms,_,{signal}={}){
   return new Promise((resolve,reject)=>{
     const abort=()=>{clearTimeout(timer);reject(signal.reason)};
@@ -144,7 +174,7 @@ function pause(ms,_,{signal}={}){
 }
 export async function lookup(endpoint,params,signal){
   if(Date.now()<cooldown)throw new Notice('Fandango paused requests. Please wait a few minutes.');
-  const r=await fetch('./api/'+endpoint+'?'+new URLSearchParams(params),{headers:{'X-SeatScout':'1'},signal});
+  const r=await fetch('./api/'+endpoint+'?'+new URLSearchParams(params),{headers:{'X-SeatScout':'1'},cache:'no-store',signal});
   const data=await r.json();
   if(r.status===429)cooldown=Date.now()+300000;
   if(r.status===429||r.status===422)throw new Notice(data.error);

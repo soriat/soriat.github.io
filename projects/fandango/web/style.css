@@ -233,3 +233,63 @@ dialog input#skip{width:77px;flex-shrink:0;font-size:18px;text-align:center}
  .toolbar{margin-top:18px}
 }
 @media(max-width:440px){.sortTools{margin-left:auto}.toolbar .row:last-child{flex-wrap:wrap}}
+[hidden]{display:none!important}
+.activity{display:grid;gap:2px;justify-items:end;font-variant-numeric:tabular-nums;font-size:13px;color:var(--soft)}
+.activity #sync{display:flex;margin:0;color:inherit}
+.activity #sync.bad{color:#ff8e90}
+.mapStamp{color:var(--soft);font-size:12px;margin:4px 17px 0;display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums}
+.mapStamp strong{color:#ffde63;font-weight:600}
+.legend .special{background:#ae97df}
+#calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+#calendar span{color:var(--soft);font-size:13px;padding:8px 0}
+#calendar button,.calHead button{padding:0;height:44px;min-width:0;justify-content:center}
+#calendar button{background:transparent;border-color:transparent;position:relative}
+#calendar button:hover{background:#353941}
+#calendar button:disabled{opacity:.26;cursor:default}
+#calendar button.between{background:#492e2a;color:#ffb49f;border-radius:6px}
+#calendar button.edge{background:var(--hot);color:#201310;font-weight:700}
+#calendar button[aria-current=date]:after{position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:currentColor;content:""}
+.calHead{display:flex;align-items:center;justify-content:space-between;font-size:18px}
+.calHead button{font-size:26px;width:44px}
+#dateHint{min-height:40px}
+#jumpMovie{gap:10px}
+.filmList img,.option img,.noPoster{width:50px;height:74px;object-fit:cover;flex:none;border-radius:6px;background:#111318}
+.noPoster{display:grid;place-content:center}
+#nearList button,.filmList button,.list .option{white-space:normal;min-height:60px;height:auto}
+#nearList button svg{flex:none;color:var(--hot)}
+#nearStatus{padding:10px 0}
+#nearList{max-height:min(54vh,470px)}
+#nearList button:hover,.list .option:has(input:checked){background:#302421}
+#jumpList div,.list .option div{line-height:1.35}
+.option .muted{display:block}
+@media(max-width:1180px){
+ .bar nav{margin-left:0}
+ .activity{font-size:12px}
+ .bar{gap:10px}
+ .actions{gap:7px}
+}
+@media(max-width:1060px){
+ .bar{display:grid;height:auto;grid-template-columns:auto 1fr auto;padding:10px 0;gap:10px}
+ .bar nav{margin:auto}
+ .actions{display:contents}
+ .activity{grid-row:2;grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+ .bar{grid-template-columns:auto 1fr auto auto auto}
+}
+@media(max-width:800px){
+ .bar{grid-template-columns:1fr auto auto auto;gap:8px}
+ .bar nav{grid-row:2;grid-column:1/-1;margin:0}
+ .activity{grid-row:3;gap:4px}
+ .bar nav button{flex:1}
+ .brand{font-size:18px}
+ .actions button{font-size:13px;padding:0 9px}
+}
+@media(max-width:490px){
+ .brand img{display:none}
+ .bar{gap:6px}
+ .actions button{padding:0 7px;font-size:12px}
+ .actions button svg{display:none}
+ .activity{font-size:11px}
+ .activity #sync{font-size:11px;gap:4px}
+ .toolbar .legend{gap:8px}
+}
+@media(max-width:370px){.bar{grid-template-columns:repeat(3,1fr)}.brand{grid-column:1/-1}.activity{grid-row:4}}
