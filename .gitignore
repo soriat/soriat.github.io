@@ -1,1 +1,10 @@
 _site/
+node_modules/
+.cloudflare/
+.wrangler/
+dist/
+.generated/
+.dev.vars*
+.env*
+*.log
+*.swp

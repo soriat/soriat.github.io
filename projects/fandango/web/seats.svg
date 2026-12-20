@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 680 200" preserveAspectRatio="xMaxYMid slice">
+<defs>
+<linearGradient id="leather" x2=".15" y2=".92"><stop stop-color="#ff7652"/><stop offset=".04" stop-color="#df3b24"/><stop offset=".15" stop-color="#981e17"/><stop offset=".5" stop-color="#490d0e"/><stop offset="1" stop-color="#170d13"/></linearGradient>
+<linearGradient id="trim" x2="1" y2=".3"><stop stop-color="#431015"/><stop offset=".08" stop-color="#a5221a"/><stop offset=".22" stop-color="#601117"/><stop offset=".75" stop-color="#3a1014"/><stop offset="1" stop-color="#0c080e"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#18191e"/><stop offset=".5" stop-color="#241518" stop-opacity=".15"/><stop offset="1" stop-color="#1c0d11" stop-opacity="0"/></linearGradient>
+<radialGradient id="light" cy="0" cx=".65" r=".68"><stop stop-color="#a6331e"/><stop offset=".65" stop-color="#461418"/><stop offset="1" stop-color="#18191e"/></radialGradient>
+<g id="chair">
+<path fill="url(#trim)" d="M0 115 3 24Q4 10 19 7Q56-2 94 6Q111 10 109 26L106 115Z"/>
+<path fill="url(#leather)" d="M6 114 10 24Q11 10 24 7Q61-2 94 6Q110 9 108 27L105 114Z"/>
+<path fill="none" stroke="#ff8458" stroke-width=".85" d="M11 19Q13 10 25 7Q60-1 94 6Q104 8 106 15"/>
+<path fill="url(#trim)" opacity=".62" d="M20 99 24 27Q24 14 34 13Q61 8 88 13Q100 15 98 28L94 102Z"/>
+<path fill="url(#leather)" opacity=".58" d="M22 99 26 27Q26 16 35 14Q60 10 88 14Q98 16 97 28L92 102Z"/>
+<path fill="none" stroke="#ff7446" opacity=".38" d="M28 45Q60 39 93 45M28 48Q60 42 93 48"/>
+<path fill="#100c10" d="M1 114 5 77Q8 67 17 73L17 114M90 114 93 76Q95 68 106 71L105 114Z"/>
+</g>
+<g id="row">
+<use xlink:href="#chair"/><use xlink:href="#chair" x="112"/><use xlink:href="#chair" x="224"/><use xlink:href="#chair" x="336"/><use xlink:href="#chair" x="448"/><use xlink:href="#chair" x="560"/><use xlink:href="#chair" x="672"/><use xlink:href="#chair" x="784"/><use xlink:href="#chair" x="896"/><use xlink:href="#chair" x="1008"/><use xlink:href="#chair" x="1120"/><use xlink:href="#chair" x="1232"/>
+</g></defs>
+<path fill="url(#light)" d="M0 0h680v200H0z"/>
+<g transform="rotate(-8 450 110)">
+<use xlink:href="#row" opacity=".3" transform="translate(68 28) scale(.5)"/>
+<use xlink:href="#row" opacity=".58" transform="translate(85 50) scale(.64)"/>
+<use xlink:href="#row" opacity=".8" transform="translate(45 82) scale(.82)"/>
+<use xlink:href="#row" transform="translate(90 125) scale(1.1)"/>
+<use xlink:href="#row" transform="translate(14 185) scale(1.5)"/>
+</g><path fill="url(#fade)" d="M0 0h680v200H0z"/></svg>

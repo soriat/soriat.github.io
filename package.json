@@ -1,0 +1,22 @@
+{
+  "name": "tsoria-com",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test",
+    "build": "vite build",
+    "check": "tsc --noEmit && node --test && vite build",
+    "deploy": "cf deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.0",
+    "@types/node": "24.19.5",
+    "cf": "1.2.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

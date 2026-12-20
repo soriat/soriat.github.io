@@ -1,4 +1,14 @@
+# Keep a minimal GitHub Pages fallback while DNS rolls over.
 name: Thomas Soria
 author: Thomas Soria
-description: Eventually a resume and also games
-markdown: kramdown
+exclude:
+  - projects
+  - src
+  - node_modules
+  - homepage/public
+  - package.json
+  - package-lock.json
+  - tsconfig.json
+  - vite.config.ts
+  - cloudflare.config.ts
+  - README.md

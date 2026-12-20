@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>SeatScout · Find movie seats</title>
+<link rel="icon" href="./logo.svg"><link rel="stylesheet" href="./style.css"><script src="./app.js" type="module"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><img src="./logo.svg" alt="">SeatScout</div>
+<nav class="tabs" aria-label="Browse by"><button id="byMovie" aria-pressed="true">By movie</button><button id="byTheater" aria-pressed="false">By theater</button></nav>
+<div class="actions"><span id="sync" role="status">Connecting…</span><button id="refresh" data-icon="refresh">Refresh</button><button id="watch" class="hot" data-icon="bell">Watch seats</button></div>
+</div></header>
+<main class="wrap">
+<section class="hero">
+<img id="poster" alt="" hidden>
+<div><div class="eyebrow" id="eyebrow">FANDANGO &nbsp; / &nbsp; SEAT FINDER</div>
+<h1 id="title">Avengers: Doomsday</h1>
+<div class="heroActions"><span id="runtime"></span><button id="movie" data-icon="search">Change movie</button></div></div>
+</section>
+<div id="filters"></div>
+<div id="quickFormats" role="group" aria-label="Quick format filters"></div>
+<div id="message" role="status"></div>
+<div class="toolbar">
+<div class="row"><h2>Showtimes</h2><div class="tabs"><button id="all" aria-pressed="true">All</button><button id="only" aria-pressed="false">Matches</button></div></div>
+<div class="row"><div id="legend" class="legend"></div>
+<div class="sortTools"><select id="sort" aria-label="Sort showtimes"><option value="screen">Biggest screen</option><option value="best">Best seats</option><option value="time">Earliest first</option><option value="open">Most open</option><option value="late">Latest first</option></select><button id="widthInfo" aria-label="How screen size is estimated" title="How screen size is estimated">?</button></div></div>
+</div>
+<div id="progress"></div><div id="jump"></div><section id="grid" aria-label="Showtime seat previews"></section>
+<footer>SeatScout &nbsp;·&nbsp; Independent viewer for Fandango. Availability can change. Select your seats and confirm prices on Fandango.<button id="help">How it works</button></footer>
+</main>
+<dialog id="dialog"><div id="inside"></div></dialog>
+</body></html>

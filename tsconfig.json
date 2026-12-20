@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "module": "ESNext", "moduleResolution": "bundler",
+    "noEmit": true, "strict": true, "allowJs": true, "skipLibCheck": true,
+    "types": ["node"], "allowImportingTsExtensions": true
+  },
+  "include": ["*.ts","src/**/*.ts","projects/*/api/*.ts"]
+}
