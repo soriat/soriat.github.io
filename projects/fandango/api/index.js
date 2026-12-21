@@ -27,10 +27,10 @@ async function load(path,html=false){
   return html?text:JSON.parse(text);
 }
 
-export async function handle(request){
+export async function handle(request,fallback=false){
   const url=new URL(request.url);
   if(request.method!=='GET')return reply({error:'GET required'},405);
-  if(request.headers.get('X-SeatScout')!=='1'||request.headers.get('Sec-Fetch-Site')==='cross-site')
+  if(request.headers.get('X-SeatScout')!=='1'||(!fallback&&request.headers.get('Sec-Fetch-Site')==='cross-site'))
     return reply({error:'Open SeatScout to search'},403);
   if(url.search.length>1500)return reply({error:'Query too long'},400);
   const {zip,date,movie,theater,title='',venue,id,path,page='1',q=''}=Object.fromEntries(url.searchParams);

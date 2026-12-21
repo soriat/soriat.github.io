@@ -2,7 +2,9 @@
 name: Thomas Soria
 author: Thomas Soria
 exclude:
-  - projects
+  - projects/fandango/api
+  - projects/fandango/tests
+  - work
   - src
   - node_modules
   - homepage/public

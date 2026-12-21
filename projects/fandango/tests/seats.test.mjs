@@ -66,6 +66,48 @@ test('respects ticket limits and single seats',()=>{
  assert.equal(match(m,1,false).length,2);
  m.limit=1;assert.equal(match(m,2,true).length,0);
 });
+test('theater wall clocks agree with movie UTC listings in winter and summer',t=>{
+ let now;
+ t.mock.method(Date,'now',()=>now);
+ const details={id:'ABC',name:'Example',geo:{latitude:37.39,longitude:-121.99}};
+ for(const [date,utc] of [['2027-01-10','22:45'],['2027-07-10','21:45']]){
+  const stamp=Date.parse(date+'T'+utc+':00Z');
+  now=stamp+15*60000;
+  const slot={ticketingDate:date+'+14:45',screenReaderTime:'2:45 PM',showtimeHashCode:'A'};
+  const variants=[{amenityGroups:[{showtimes:[slot]}]}];
+  const movies=[{id:1,title:'Film',variants}];
+  const model={date,theater:{details},movies};
+  const p={date,theater:'abc'};
+  const [show]=theaterDay({viewModel:model},p).list;
+  assert.equal(show.start,stamp);
+  assert.equal(show.clock,'14:45');
+  now=stamp+30*60000+1;
+  assert.equal(theaterDay({viewModel:model},p).list.length,0);
+  now=stamp+15*60000;
+  slot.dateLocal=date.slice(5,7)+'/10/2027 2:45:00 PM';
+  slot.dateUtc=slot.dateLocal.replace('2:45',utc==='22:45'?'10:45':'9:45');
+  const [movieShow]=parse({date,theaterShowtimes:{theaters:[{...details,variants}]}},p).list;
+  assert.equal(movieShow.start,stamp);
+  assert.equal(movieShow.date,date);
+  assert.equal(movieShow.clock,'14:45');
+ }
+});
+test('at 3 PM a 2:45 show and the exact 2:30 cutoff remain, with closed sales labeled',t=>{
+ const date='2027-01-10';
+ t.mock.method(Date,'now',()=>Date.parse(date+'T15:00:00Z'));
+ const show=(time,type='available')=>({
+  dateUtc:date+'T'+time+'Z',showtimeHashCode:time,expired:true,type,
+  ticketingJumpPageURL:'https://tickets.fandango.com/test'
+ });
+ const group={hasReservedSeating:true,showtimes:[
+  show('14:29:59'),show('14:30:00'),show('14:45:00'),show('14:50:00','closed')
+ ]};
+ const theater={id:'abc',name:'Example',variants:[{amenityGroups:[group]}]};
+ const out=parse({date,theaterShowtimes:{theaters:[theater]}},{date,movie:'123',title:'Film'});
+ assert.deepEqual(out.list.map(s=>[s.id,s.problem]),[
+  ['14:30:00',''],['14:45:00',''],['14:50:00','Sales closed']
+ ]);
+});
 test('handles premium 3D, expired shows and invalid destinations',()=>{
  const show={dateUtc:'2099-01-01T12:00:00Z',screenReaderTime:'4:00 AM',showtimeHashCode:'one',ticketingJumpPageURL:'https://tickets.fandango.com/test',type:'available',filmFormat:[{filterName:'Infinity Vision'},{filterName:'3D'}]};
  const p={date:'2099-01-01',title:'Example'};
@@ -84,7 +126,7 @@ test('watch rechecks live data, respects filters and stops on disconnect',async 
  const s={dateUtc:'2099-01-01T12:00:00Z',screenReaderTime:'4:00 AM',showtimeHashCode:'v2-'+'a'.repeat(64),ticketingJumpPageURL:'https://tickets.fandango.com/test',type:'available',filmFormat:[]};
  const data={date:p.date,theaterShowtimes:{theaters:[{id:'abc',name:'Test',variants:[{filmFormatHeader:'Standard',amenityGroups:[{hasReservedSeating:true,showtimes:[s,{...s,showtimeHashCode:'other',filmFormat:[{filterName:'3D'}]}]}]}]}]}};
  t.mock.method(globalThis,'fetch',async path=>{
-  if(path.startsWith('./api/'))return handle(new Request(new URL(path,'https://example.org/fandango/'),{headers:{'X-SeatScout':'1'}}));
+  if(path.startsWith('/fandango/api/'))return handle(new Request(new URL(path,'https://example.org/fandango/'),{headers:{'X-SeatScout':'1'}}));
   if(path.includes('theaterShowtime'))return Response.json(data);
   requested++;
   return Response.json({tmsId:'ABC',seats:[{id:'A1',type:'standard',width:10,height:10,row:1,x:0,y:0,status:requested===1?'R':'A'}]});

@@ -1,3 +1,5 @@
+import {inWindow} from '../web/time.js';
+import tzLookup from 'tz-lookup';
 const unique=a=>[...new Set(a.filter(Boolean))];
 const clean=s=>String(s??'').replace(/&amp;/g,'&').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"');
 const validLink=s=>{
@@ -31,17 +33,40 @@ export function showFormats(s,v,a,title){
   const format=specifics.length?specifics.join(' + '):category;
   return {tags,category,format,three:tags.includes('3D')};
 }
+// Listings include UTC (sometimes as a US date without a timezone suffix).
+// Theater schedules supply only the local wall clock and venue coordinates.
+function utcTime(value){
+  if(!value)return NaN;
+  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(value)?value:value+(/AM|PM/i.test(value)?' UTC':'Z'));
+}
+function theaterClock(geo){
+  if(!Number.isFinite(geo?.latitude)||!Number.isFinite(geo?.longitude))return utcTime;
+  const timeZone=tzLookup(geo.latitude,geo.longitude);
+  const formatter=new Intl.DateTimeFormat('en-US',{timeZone,timeZoneName:'longOffset'});
+  const offset=stamp=>{
+    const zone=formatter.formatToParts(stamp).find(part=>part.type==='timeZoneName').value;
+    return zone==='GMT'?0:Date.parse('1970-01-01T00:00:00'+zone.slice(3));
+  };
+  return local=>{
+    const stamp=utcTime(local);
+    if(!Number.isFinite(stamp))return NaN;
+    // Recheck at the resolved instant in case a daylight-saving transition intervened.
+    return stamp+offset(stamp+offset(stamp));
+  };
+}
 function show(s,v,a,t,p){
-  const local=s.dateLocal||s.ticketingDate?.replace('+','T');
-  const start=Date.parse(s.dateUtc||local);
-  if(s.expired || !(start>Date.now()))return;
-  const date=local?.slice(0,10)||p.date;
-  const clock=local?.slice(11,16)||new Date(start).toTimeString().slice(0,5);
+  const local=s.ticketingDate?.replace('+','T')||s.dateLocal;
+  const start=s.dateUtc?utcTime(s.dateUtc):(t.clockToUTC||utcTime)(local);
+  if(!inWindow(start)||(s.expired&&start>Date.now()))return;
+  const wall=utcTime(local);
+  const iso=new Date(Number.isFinite(wall)?wall:start).toISOString();
+  const date=local?iso.slice(0,10):p.date;
+  const clock=iso.slice(11,16);
   const id=s.showtimeHashCode||[t.id,p.movie,start,a.movieVariantId].join('-');
   const amenities=clean(a.amenityString);
   const formats=showFormats(s,v,a,p.title);
   const url=validLink(s.ticketingJumpPageURL);
-  const problem=(s.isSoldOut||s.type==='soldout')?'Sold out':
+  const problem=s.expired&&s.type!=='available'?'Sales closed':(s.isSoldOut||s.type==='soldout')?'Sold out':
     (!s.showtimeHashCode||s.type!=='available'||!a.hasReservedSeating||!url)?'No reserved map':'';
   return {id,venue:t.id,theater:clean(t.name),movie:String(p.movie),title:p.title,date,clock,...formats,amenities,start,
     time:(s.screenReaderTime||s.date||clock).replace(/ o'clock/,':00'),url,problem};
@@ -69,10 +94,10 @@ export function theaterDay(data,p){
   const model=data.viewModel,t=model?.theater?.details;
   if(!t||model.date!==p.date||t.id.toLowerCase()!==p.theater)
     throw new Notice('This theater did not return its schedule for the requested day.');
-  const movies=[],list=[];
+  const movies=[],list=[],clockToUTC=theaterClock(t.geo);
   for(const m of model.movies??[]){
     const movie=String(m.id),title=clean(m.title);
-    const items=performances({id:p.theater,name:t.name,variants:m.variants},{movie,title,date:p.date});
+    const items=performances({id:p.theater,name:t.name,variants:m.variants,clockToUTC},{movie,title,date:p.date});
     movies.push({movie,title,runtime:Number(m.runtime)||0,poster:m.darkPoster?.size?.[200]||m.poster?.size?.[200],rating:m.rating,n:items.length,path:m.mopURI});
     list.push(...items);
   }

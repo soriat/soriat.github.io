@@ -1,5 +1,6 @@
+import {inWindow,gracePeriod} from './time.js';
 import {calendar} from './calendar.js';
-import {readState,shareState,newlyOpen,sameMap} from './state.js';
+import {readLink,shareState,newlyOpen,sameMap} from './state.js';
 import {match,screenInfo,screenOrder,orderedRows,positionPenalty,defaultDepth} from './match.js';
 const $=id=>document.getElementById(id);
 const paths={
@@ -27,8 +28,11 @@ document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterb
 $('refresh').title='Refresh all showtimes';
 let p={adaptive:true,interval:5,mode:'movie',skip:0,windows:[],movies:[],until:'',movie:'237176',title:'Avengers: Doomsday (2026)',date:day(),zip:'95054',venues:['aadyn'],formats:[],no3d:true,gap:true,tickets:2,watch:0,
 poster:'https://images.fandango.com/ImageRenderer/200/0/redesign/static/img/default_poster--dark-mode.png/0/images/masterrepository/Fandango/237176/AP_Payoff-DOOM_Vertical_KA-27x40_5077_FIN23_Mech17.jpg'};
-const linked=readState(location.hash,day());
-if(linked){Object.assign(p,{poster:'',screenSortAdded:true},linked);p.sort||='screen';}
+let linked,invalidLink=false;
+let landing=/^\/fandango\/?$/.test(location.pathname)&&!location.search&&!location.hash;
+try{linked=await readLink(new URL(location.href),day(),lookup)}
+catch{invalidLink=true}
+if(linked){Object.assign(p,{screenSortAdded:true},linked);p.sort||='screen';}
 else try{Object.assign(p,JSON.parse(localStorage.getItem('seatscout.prefs')||'{}'));if(p.date<day())p.date=day();p.watch=0}catch{}
 if(!p.excluded)p.excluded=p.no3d?['3D']:[];
 delete p.no3d;
@@ -41,8 +45,9 @@ if(!p.screenSortAdded){p.screenSortAdded=true;p.sort='screen'}
 if(['screen','best','open','late','time'].includes(p.sort))$('sort').value=p.sort;
 let target=linked?.show,selectedIds=linked?.seats,focusFilm=linked?.focus;
 function syncLink(){
- const hash=shareState({...p,only,expanded:[...expanded],show:active||target,seats:selectedIds,focus:focusFilm});
- if(location.hash!==hash)history.replaceState(null,'',hash);
+ if(landing)return;
+ const url=shareState({...p,only,show:active||target,seats:selectedIds},day());
+ if(location.pathname+location.search+location.hash!==url)history.replaceState(null,'',url);
 }
 function save(){
  syncLink();
@@ -145,13 +150,13 @@ $('byTheater').onclick=()=>{
 let batch=0,completed=0,partial=false;
 const withSeconds=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
 function tick(){
- $('now').textContent='Now '+withSeconds(Date.now())+(last?' · Last check '+withSeconds(last):'');
+ $('now').textContent='Now '+hour(Date.now())+(last?' · Last check '+hour(last):'');
 }
 function status(){
  const done=completed;
  tick();
  $('sync').className=error?'bad':busy?'busy':'';
- $('sync').textContent=error?'Check incomplete':loading?fetchingDay?'Loading '+pretty(fetchingDay):'Loading showtimes':busy?(partial?'Starting soon · ':'')+'Checked '+done+' of '+batch:next?'Next check '+withSeconds(next):'Up to date';
+ $('sync').textContent=error?'Check incomplete':loading?fetchingDay?'Loading '+pretty(fetchingDay):'Loading showtimes':busy?(partial?'Starting soon · ':'')+'Checked '+done+' of '+batch:next?'Next check '+hour(next):'Up to date';
  $('refresh').disabled=busy;
  $('progress').innerHTML=busy?'<div style="width:'+Math.max(3,100*done/(batch||1))+'%"></div>':'';
  const msg=[error,notice||warning].filter(Boolean).join(' ');
@@ -184,7 +189,7 @@ function draw(s,group=s.groups[0]){
  return svg+'</svg>';
 }
 function tickets(s,primary){
- if(!s.url||s.problem==='Sold out'||s.start<=Date.now())return '';
+ if(!s.url||['Sold out','Sales closed'].includes(s.problem)||!inWindow(s.start))return '';
  return '<a data-show="'+esc(s.id)+'" href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer" class="'+(primary?'hot':'')+'">'+(primary?'Buy tickets':'Fandango')+icon('arrow')+'</a>';
 }
 function card(s){
@@ -222,7 +227,7 @@ document.addEventListener('click',async e=>{
  const link=e.target.closest('a[data-show].hot');
  if(!link||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
  const s=shows.find(item=>item.id===link.dataset.show);
- if(!s?.map||s.start<=Date.now()){e.preventDefault();return}
+ if(!s?.map||!inWindow(s.start)){e.preventDefault();return}
  if(Date.now()-s.map.stamp<=8000)return;
  e.preventDefault();
  const ids=choice(link,s);
@@ -234,7 +239,7 @@ document.addEventListener('click',async e=>{
    if(shows.includes(s)){detail(s);$('big').insertAdjacentHTML('beforebegin','<p class="bad">'+esc(notice)+'</p>')}
    return;
  }
- if(s.start<=Date.now()){tab?.close();return}
+ if(!inWindow(s.start)){tab?.close();return}
  if(tab)tab.location.replace(link.href);else location.assign(link.href);
 });
 const expanded=new Set(linked?.expanded);
@@ -291,7 +296,7 @@ function jumpMenu(){
  };
 }
 function paint(){
- const valid=shows.filter(s=>s.start>Date.now()),hits=valid.filter(s=>s.groups.length);
+ const valid=shows.filter(s=>inWindow(s.start)),hits=valid.filter(s=>s.groups.length);
  $('all').textContent='All '+valid.length;$('only').innerHTML='Matches <span>'+hits.length+'</span>';
  $('all').setAttribute('aria-pressed',!only);$('only').setAttribute('aria-pressed',only);
  const sorted=only?hits:valid;
@@ -320,7 +325,7 @@ function compute(s){
  checkAlert(s);
 }
 function checkAlert(s){
- if(!p.watch||!s.map||s.start<=Date.now())return;
+ if(!p.watch||!s.map||!inWindow(s.start))return;
  if(!s.groups.length){seen.delete(s.id);return}
  if(seen.has(s.id))return;
  seen.add(s.id);
@@ -329,14 +334,15 @@ function checkAlert(s){
  const msg=(byTheater()?s.title+' · ':'')+s.theater+' · '+pretty(s.date)+' · '+s.time+' · '+s.format+' · '+s.groups[0].ids.join(', ');
  notice='Seats found! '+msg;document.title='Seats found · SeatScout';
  if(window.Notification?.permission==='granted'){
-   const opts={body:msg,tag:'seatscout',icon:'./logo.svg',data:{id:s.id}};
-   Promise.resolve(navigator.serviceWorker?.getRegistration()).then(reg=>{
+   const opts={body:msg,tag:'seatscout',icon:'/fandango/logo.svg',data:{id:s.id}};
+   Promise.resolve(navigator.serviceWorker?.getRegistration('/fandango/')).then(reg=>{
     if(reg?.active)return reg.showNotification(s.title,opts);
     const n=new Notification(s.title,opts);n.onclick=()=>{window.focus();detail(s)};
    }).catch(()=>{notice+=' · Could not send a desktop notification.';status()});
  }
 }
 function local(change){
+ landing=false;
  if(change.tickets!==undefined || (change.skip!==undefined&&change.skip!==p.skip) || (change.gap!==undefined&&change.gap!==p.gap)){
   seen.clear();alerted=false;notice='';
  }
@@ -344,6 +350,7 @@ function local(change){
  shows.forEach(compute);controls();paint();save();
 }
 function apply(change,quick=false){
+ if(!('watch' in change))landing=false;
  $('dialog').close();focusFilm=target=selectedIds='';
  Object.assign(p,change);seen.clear();notice='';run('watch' in change,quick);
 }
@@ -365,7 +372,7 @@ function updateMap(s,map){
    if(!same)detail(s);
    else if($('mapTime'))$('mapTime').textContent=withSeconds(map.stamp);
  }
- if(target===s.id&&!$('dialog').open){target='';detail(s)}
+ if(target&&s.id.startsWith(target)&&!$('dialog').open){target='';detail(s)}
  return !same;
 }
 function processEvent(e){
@@ -438,7 +445,7 @@ $('dialog').onclick=e=>{if(e.target===$('dialog'))$('dialog').close()};
 $('dialog').onclose=()=>{if(!$('dialog').open&&active){active=selectedIds='';syncLink()}};
 function detail(s){
  if(!s?.map)return;
- active=s.id;
+ landing=false;active=s.id;
  dialog(s.time+' · '+(s.category===s.format?s.format:s.category+' · '+s.format),'<div class="meta">'+esc(s.title)+' · '+esc(s.theater)+' · '+pretty(s.date)+' · Checked <time id="mapTime">'+withSeconds(s.map.stamp)+'</time>'+'</div><div class="widthNote">'+(s.screen.ft?'Historical IMAX width '+s.screen.ft+' ft · ':'')+'Widest row · '+s.screen.across+' seats across</div><div class="map" id="big"></div><div class="legend">'+legend.replace('Best pick','Selected')+'</div><div class="pair">'+
  (s.groups.length?'<select id="group" aria-label="Matching seats">'+s.groups.map((g,i)=>'<option value="'+i+'">'+esc(g.ids.join(', '))+' · Row '+g.row+' of '+g.rows+(g.gap?' · 1 gap':p.tickets>1?' · Together':'')+'</option>').join('')+'</select>':'No matching seats')+
  tickets(s,s.groups.length)+'</div><p>'+esc(s.amenities)+'</p><p>Gold outlines mark newly open seats for two minutes. Older previews get a quick recheck when you buy. Only checkout confirms availability. Verify the seat numbers there.</p>',true);
@@ -455,16 +462,17 @@ const option=(id,label,on,desc='')=>'<label class="option"><input type="checkbox
 const checked=()=>Array.from(document.querySelectorAll('#items input:checked'),n=>n.value);
 function dates(){calendar({$,p,day,pretty,dialog,submit,apply})}
 function timePicker(){
- dialog('Show start times','<p>Use the theater’s local time. A show can start in any of the ranges you add. Both endpoints count.</p>'+
+ dialog('Show start times','<p>Use the theater’s local time. A show can start in any of the ranges you add. Shows stay visible for 30 minutes after their start time. Fandango may stop selling tickets earlier.</p>'+
  '<div id="windows"></div><button class="fill" id="addWindow">'+icon('plus')+'Add time range</button>'+
  '<div class="quick"><button id="allDay">Any time</button><button id="eve">Evenings</button><button id="matinee">Before 5 PM</button></div>'+
  '<p id="windowTip"></p>'+submit('Apply times'));
  const todayOnly=p.date===day()&&!ranged();
  const floor=()=>{
    const show=shows.find(s=>s.date===day()&&s.clock);
-   if(!show)return new Date().toTimeString().slice(0,5);
+   if(!show){const d=new Date(Date.now()-gracePeriod);return d.getDate()===new Date().getDate()?d.toTimeString().slice(0,5):'00:00'}
    const local=Date.parse(show.date+'T'+show.clock+':00Z')+Date.now()-show.start;
-   return new Date(local).toISOString().slice(11,16);
+   const earliest=new Date(local-gracePeriod).toISOString();
+   return earliest.slice(0,10)<show.date?'00:00':earliest.slice(11,16);
  };
  const inputs=()=>[...$('windows').querySelectorAll('.slot')].map(el=>Array.from(el.querySelectorAll('input'),n=>n.value));
  const hint=()=>{
@@ -659,10 +667,10 @@ $('watch').onclick=()=>{
 };
 $('help').onclick=()=>dialog('How SeatScout works','<p>Browse by movie or by theater. Tap a format chip to see only those showtimes. Tap again to clear it. The counts overlap because one showing can support multiple formats. Choose one day or a date range and add start times in the theater’s local time. Exclusions always override included formats. SeatScout reads Fandango’s public previews one at a time. Filters may reuse maps for up to 90 seconds. Share copies your filters and selected showing. A shared link never turns on alerts. Refresh requests new maps.</p><p>Orange seats are the suggested group. Skipped front rows appear dimmed and never count toward matches or alerts. Click a map to compare other groups. The spacing calculation uses seat coordinates and row information, so always verify aisles and any selling restrictions in checkout.</p><p>Buy tickets opens the exact showing in a new Fandango tab. Your sign-in stays with Fandango. Seats are not held or automatically selected.</p><p>Search settings are stored in this browser. Movie, location and showtime requests pass through this site to Fandango. Watch seats uses browser notifications and stops when this tab closes. Background tabs may be suspended by power-saving settings.</p>');
 $('refresh').onclick=()=>run(true);
-$('sort').onchange=()=>{p.sort=$('sort').value;save();paint()};
-$('all').onclick=()=>{only=false;save();paint()};$('only').onclick=()=>{only=true;save();paint()};
+$('sort').onchange=()=>{landing=false;p.sort=$('sort').value;save();paint()};
+$('all').onclick=()=>{landing=false;only=false;save();paint()};$('only').onclick=()=>{landing=false;only=true;save();paint()};
 if('serviceWorker' in navigator){
- navigator.serviceWorker.register('./sw.js').catch(()=>{});
+ navigator.serviceWorker.register('/fandango/sw.js').catch(()=>{});
  navigator.serviceWorker.addEventListener('message',e=>{const s=shows.find(x=>x.id===e.data?.id);if(s?.map)detail(s)});
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){document.title='SeatScout · Find movie seats';paint()}});
@@ -671,16 +679,20 @@ setInterval(()=>{
  const now=Date.now();
  let changed=false;
  for(const s of shows)if(s.fresh?.size&&s.newUntil<=now){s.fresh.clear();s.el=null;changed=true}
- if(shows.some(s=>s.start<=now)){
-  shows=shows.filter(s=>s.start>now);changed=true;
+ if(shows.some(s=>!inWindow(s.start,now))){
+  shows=shows.filter(s=>inWindow(s.start,now));changed=true;
   if(active&&!shows.some(s=>s.id===active))$('dialog').close();
   jumpMenu();
  }
  if(changed)paint();
 },1000);
 $('share').onclick=async()=>{
- syncLink();
+ landing=false;syncLink();
  try{await navigator.clipboard.writeText(location.href);$('share').textContent='Copied';setTimeout(()=>$('share').textContent='Share',1600)}
  catch{dialog('Share this search','<input id="shareLink" readonly value="'+esc(location.href)+'">');$('shareLink').select()}
 };
-run(false);
+// Keep the project root until a view is chosen or shared.
+if(invalidLink){
+ $('sync').textContent='Link unavailable';
+ $('message').innerHTML='This link could not be resolved. <a href="/fandango/">Open SeatScout</a>';
+}else run(false);

@@ -1,3 +1,4 @@
+import {inWindow} from './time.js';
 const cache=new Map();
 let cooldown=0, queue=Promise.resolve();
 const unique=a=>[...new Set(a.filter(Boolean))];
@@ -61,7 +62,14 @@ async function catalog(p,send,signal,fresh){
     const endpoint=byTheater?'theater':'listings';
     const path=endpoint+'?'+new URLSearchParams(params);
     try{
-      const data=await schedule(path,()=>lookup(endpoint,params,signal),signal,fresh,150);
+      let data;
+      try{
+        data=await schedule(path,()=>lookup(endpoint,params,signal),signal,fresh,150);
+      }catch(e){
+        // A movie's area listing can be missing while the selected theaters have schedules.
+        if(byTheater||!p.venues.length||signal.aborted||Date.now()<cooldown)throw e;
+        data={venues:[],list:[]};
+      }
       if(data.theater)theater=data.theater;
       // A theater found by name can fall outside the ZIP-based movie listing.
       if(!byTheater)for(const id of p.venues){
@@ -70,8 +78,10 @@ async function catalog(p,send,signal,fresh){
           const params={theater:id,date};
           const remote=await schedule('theater?'+new URLSearchParams(params),()=>lookup('theater',params,signal),signal,fresh,180);
           const matching=remote.list.filter(s=>s.movie===p.movie);
+          const minutes=remote.movies?.find(m=>m.movie===p.movie)?.runtime;
+          if(minutes)durations.set(p.movie,minutes);
           locations.set(id,{...remote.theater,n:matching.length+(locations.get(id)?.n||0)});
-          for(const s of matching)if(s.start>Date.now())all.set(s.id,s);
+          for(const s of matching)if(inWindow(s.start))all.set(s.id,s);
         }catch(e){if(signal.aborted||Date.now()<cooldown)throw e;skipped.push(date)}
       }
       for(const m of data.movies??[]){
@@ -80,7 +90,7 @@ async function catalog(p,send,signal,fresh){
         if(m.runtime)durations.set(m.movie,m.runtime);
       }
       for(const v of data.venues??[])locations.set(v.id,{...v,n:v.n+(locations.get(v.id)?.n||0)});
-      for(const s of data.list)if(s.start>Date.now())all.set(s.id,s);
+      for(const s of data.list)if(inWindow(s.start))all.set(s.id,s);
     }catch(e){
       if(signal.aborted||cooldown>Date.now()||dates.length===1)throw e;
       skipped.push(date);
@@ -101,7 +111,7 @@ async function catalog(p,send,signal,fresh){
   }
   const shows=local.filter(s=>accepts(s,p)).sort((a,b)=>a.start-b.start);
   const movies=[...films.values()].sort((a,b)=>a.title.localeCompare(b.title));
-  send({type:'catalog',venues,formats,counts,selected:p.venues,shows,theater,movies,skipped,runtime:await metadata});
+  send({type:'catalog',venues,formats,counts,selected:p.venues,shows,theater,movies,skipped,runtime:await metadata||durations.get(p.movie)});
   return shows;
 }
 
@@ -113,7 +123,7 @@ export async function scan(p,send,signal,wait=pause){
     let failed=false;
     try{
       if(!partial)shows=await catalog(p,send,signal,fresh);
-      const selected=shows.filter(s=>!s.problem&&s.start>Date.now()&&(!partial||soon(s)));
+      const selected=shows.filter(s=>!s.problem&&inWindow(s.start)&&(!partial||soon(s)));
       send({type:'batch',total:selected.length,partial});
       const counts=new Map();
       const todo=selected.map(s=>{
@@ -124,7 +134,7 @@ export async function scan(p,send,signal,wait=pause){
       for(const {s} of todo){
         if(signal.aborted)return;
         try{
-          if(s.start<=Date.now())continue;
+          if(!inWindow(s.start))continue;
           const map=await getMap(s,signal,fresh);
           failures=0;
           send({type:'map',id:s.id,map});
@@ -153,11 +163,11 @@ export async function scan(p,send,signal,wait=pause){
   }
 }
 
-const soon=s=>s.start>Date.now()&&s.start-Date.now()<=3600000;
+const soon=s=>inWindow(s.start)&&s.start-Date.now()<=3600000;
 export function nextCheck(shows,now,full,adaptive){
   if(!adaptive)return full;
   return shows.reduce((due,s)=>{
-    if(s.problem||s.start<=now)return due;
+    if(s.problem||!inWindow(s.start,now))return due;
     return Math.min(due,Math.max(now+60000,s.start-3600000));
   },full);
 }
@@ -172,9 +182,12 @@ function pause(ms,_,{signal}={}){
     if(signal?.aborted)abort();
   });
 }
+const api = ['https://tsoria.com','https://www.tsoria.com'].some(origin=>
+  import.meta.url.startsWith(origin+'/projects/fandango/web/'))
+  ? 'https://tsoria-com.tsoria.workers.dev/fandango/api/' : '/fandango/api/';
 export async function lookup(endpoint,params,signal){
   if(Date.now()<cooldown)throw new Notice('Fandango paused requests. Please wait a few minutes.');
-  const r=await fetch('./api/'+endpoint+'?'+new URLSearchParams(params),{headers:{'X-SeatScout':'1'},cache:'no-store',signal});
+  const r=await fetch(api+endpoint+'?'+new URLSearchParams(params),{headers:{'X-SeatScout':'1'},cache:'no-store',signal});
   const data=await r.json();
   if(r.status===429)cooldown=Date.now()+300000;
   if(r.status===429||r.status===422)throw new Notice(data.error);
